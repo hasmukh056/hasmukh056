@@ -316,7 +316,7 @@ function Login({ onLoginSuccess }) {
                 <div>
                   <strong>Admin Access Only</strong>
                   <br />
-                  <small>Default: admin12@gmail.com / admin123</small>
+                  {/* <small>Default: admin12@gmail.com / admin123</small> */}
                 </div>
               </div>
             </div>

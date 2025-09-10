@@ -259,6 +259,116 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Add these routes to your index.js file
+
+// ✅ FORGOT PASSWORD ROUTE
+app.post("/forgot-password", async (req, res) => {
+  try {
+    const { email } = req.body;
+    
+    if (!email || !validateEmail(email)) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "Please provide a valid email address" 
+      });
+    }
+
+    // Check if user exists
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user) {
+      return res.status(404).json({ 
+        success: false, 
+        message: "No account found with this email address" 
+      });
+    }
+
+    // Generate OTP
+    const otp = generateOTP();
+    
+    // Save OTP to database
+    await OTP.deleteMany({ email: email.toLowerCase() }); // Remove old OTPs
+    const newOTP = new OTP({
+      email: email.toLowerCase(),
+      otp: otp
+    });
+    await newOTP.save();
+
+    // Send OTP email
+    await sendOTPEmail(email, otp);
+    console.log(`🔐 OTP sent to ${email}: ${otp}`); // For testing
+
+    res.json({ 
+      success: true, 
+      message: "OTP sent to your email address" 
+    });
+
+  } catch (error) {
+    console.error("Forgot password error:", error);
+    res.status(500).json({ 
+      success: false, 
+      message: "Server error. Please try again." 
+    });
+  }
+});
+
+// ✅ RESET PASSWORD ROUTE
+app.post("/reset-password", async (req, res) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+
+    if (!email || !otp || !newPassword) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "Please provide all required fields" 
+      });
+    }
+
+    if (!validatePassword(newPassword)) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "Password must be at least 6 characters long" 
+      });
+    }
+
+    // Verify OTP
+    const validOTP = await OTP.findOne({ 
+      email: email.toLowerCase(), 
+      otp: otp,
+      used: false 
+    });
+
+    if (!validOTP) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "Invalid or expired OTP" 
+      });
+    }
+
+    // Update password
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
+    await User.findOneAndUpdate(
+      { email: email.toLowerCase() },
+      { password: hashedPassword }
+    );
+
+    // Mark OTP as used
+    validOTP.used = true;
+    await validOTP.save();
+
+    res.json({ 
+      success: true, 
+      message: "Password reset successful" 
+    });
+
+  } catch (error) {
+    console.error("Reset password error:", error);
+    res.status(500).json({ 
+      success: false, 
+      message: "Server error. Please try again." 
+    });
+  }
+});
+
 // ✅ USER REGISTRATION WITH OTP
 app.post('/register', async (req, res) => {
   try {
@@ -745,3 +855,4 @@ server.listen(PORT, () => {
   console.log(`🧪 Create Test User: http://localhost:${PORT}/create-test-user`);
   console.log(`📧 ${process.env.EMAIL_USER ? 'Email configured ✅' : 'Configure email in .env for OTP ⚠️'}`);
 });
+
